@@ -1,0 +1,67 @@
+{
+  "name": "dsh-agy-orchestrator",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Two-model planner/executor mode for DeepSeek Harness: a read-only planner and an executor share one Session, hand off turns, and keep each model's native toolset.",
+  "license": "MIT",
+  "author": "Fanch-hui",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fanch-hui/dsh-agy-orchestrator.git"
+  },
+  "homepage": "https://github.com/Fanch-hui/dsh-agy-orchestrator",
+  "bugs": {
+    "url": "https://github.com/Fanch-hui/dsh-agy-orchestrator/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "orchestrator",
+    "planner",
+    "executor",
+    "agent",
+    "cordis",
+    "plugin"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "check": "node --check index.js && node --check client.js",
+    "test": "node test/apply.test.mjs && node test/projection.test.mjs && node test/client.test.mjs",
+    "pack": "npm pack --dry-run"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AGY Orchestrator",
+    "description": "Adds an AGY Orchestrator preset: a read-only planner model investigates and writes a plan, an executor model carries it out in the same Session and context, and the planner reviews the result.",
+    "detail": "docs/DETAIL.md"
+  }
+}

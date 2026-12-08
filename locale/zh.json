@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AGY 编排模式",
+    "description": "新增「AGY Orchestrator」预设：只读的编排模型负责调查和规划，把计划交给同一会话、同一上下文里的执行模型完成，再复核结果。",
+    "detail": "docs/DETAIL.md"
+  }
+}

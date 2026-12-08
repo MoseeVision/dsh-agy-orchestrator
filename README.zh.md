@@ -26,17 +26,13 @@
 
 ### 从 DSH Plugins 界面
 
-安装 npm bundle：
-
-```text
-dsh-agy-orchestrator
-```
-
-或直接从 GitHub 安装：
+直接从 GitHub 安装：
 
 ```text
 github:MoseeVision/dsh-agy-orchestrator
 ```
+
+npm 包名 `dsh-agy-orchestrator` 预留给后续发布；发布前用上面的 GitHub spec。
 
 启用 **AGY Orchestrator**，然后用该预设新建会话。
 

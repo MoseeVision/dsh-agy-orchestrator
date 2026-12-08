@@ -26,17 +26,14 @@ Requirements: DSH `0.2.2-rc.5` or newer, Node 24, and the packages used by the s
 
 ### From the DSH Plugins UI
 
-Install the bundle from npm:
-
-```text
-dsh-agy-orchestrator
-```
-
-or directly from GitHub:
+Install directly from GitHub:
 
 ```text
 github:MoseeVision/dsh-agy-orchestrator
 ```
+
+The npm name `dsh-agy-orchestrator` is reserved for when the package is
+published; until then use the GitHub spec above.
 
 Then enable **AGY Orchestrator** and create a new Session with that preset.
 

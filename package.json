@@ -4,14 +4,14 @@
   "type": "module",
   "description": "Two-model planner/executor mode for DeepSeek Harness: a read-only planner and an executor share one Session, hand off turns, and keep each model's native toolset.",
   "license": "MIT",
-  "author": "Fanch-hui",
+  "author": "MoseeVision",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Fanch-hui/dsh-agy-orchestrator.git"
+    "url": "git+https://github.com/MoseeVision/dsh-agy-orchestrator.git"
   },
-  "homepage": "https://github.com/Fanch-hui/dsh-agy-orchestrator",
+  "homepage": "https://github.com/MoseeVision/dsh-agy-orchestrator",
   "bugs": {
-    "url": "https://github.com/Fanch-hui/dsh-agy-orchestrator/issues"
+    "url": "https://github.com/MoseeVision/dsh-agy-orchestrator/issues"
   },
   "keywords": [
     "dsh",

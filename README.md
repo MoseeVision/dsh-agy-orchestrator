@@ -35,7 +35,7 @@ dsh-agy-orchestrator
 or directly from GitHub:
 
 ```text
-github:Fanch-hui/dsh-agy-orchestrator
+github:MoseeVision/dsh-agy-orchestrator
 ```
 
 Then enable **AGY Orchestrator** and create a new Session with that preset.
@@ -47,7 +47,7 @@ the same `/planner`, `/executor`, and `/orchestrator` commands.
 ### From a checkout
 
 ```bash
-git clone https://github.com/Fanch-hui/dsh-agy-orchestrator.git
+git clone https://github.com/MoseeVision/dsh-agy-orchestrator.git
 cd dsh-agy-orchestrator
 npm pack
 ```

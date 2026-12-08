@@ -35,7 +35,7 @@ dsh-agy-orchestrator
 或直接从 GitHub 安装：
 
 ```text
-github:Fanch-hui/dsh-agy-orchestrator
+github:MoseeVision/dsh-agy-orchestrator
 ```
 
 启用 **AGY Orchestrator**，然后用该预设新建会话。
@@ -45,7 +45,7 @@ github:Fanch-hui/dsh-agy-orchestrator
 ### 从源码
 
 ```bash
-git clone https://github.com/Fanch-hui/dsh-agy-orchestrator.git
+git clone https://github.com/MoseeVision/dsh-agy-orchestrator.git
 cd dsh-agy-orchestrator
 npm pack
 ```

@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-09
+
+### Fixed
+
+- The stats tab no longer shows a request under the wrong model. `request-header`
+  events are change points, not one stamp per step, and DSH writes one only when
+  the route changes. The old code looked for a header at or before each step, then
+  fell back to the turn's first header, so a qwen step could be labelled with the
+  luna header that appeared later in that turn — which is why the cache list showed
+  luna rows the provider backend never billed. Attribution now keeps one carried
+  route across turns, takes a header that lands inside its own step's window
+  (~2 ms after `step/start`), and leaves a step unattributed when no header exists
+  yet.
+
+### Tests
+
+- Added a regression case with a step before the first header, a handoff between
+  two routes, and a step that inherits the carried route.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added

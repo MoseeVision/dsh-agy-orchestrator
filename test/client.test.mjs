@@ -50,6 +50,15 @@ for (const service of ['slots', 'remote', 'remote.session', 'remote.commands', '
 
 const statsSnapshot = {
   turns: [{
+    // Before any header exists the route is genuinely unknown: this row must not
+    // borrow a later turn's header (the old `headers[0]` fallback did exactly that).
+    turn: 0,
+    steps: [{
+      turn: 0, step: 1, startTime: 500, context: 1_000, output: 10, cacheRead: 999_000, cacheWrite: 0,
+      cacheHit: 0.1, tps: 10, ttft: 100, toolOutput: 0,
+    }],
+    events: [],
+  }, {
     turn: 1,
     steps: [{
       turn: 1, step: 1, startTime: 1_000, context: 17_500, output: 911, cacheRead: 12_000, cacheWrite: 0,
@@ -58,12 +67,26 @@ const statsSnapshot = {
       turn: 1, step: 2, startTime: 2_000, context: 7_000, output: 0, cacheRead: null, cacheWrite: 0,
       cacheHit: null, tps: null, ttft: null, toolOutput: 0,
     }],
+    // Real logs stamp a request header a couple of milliseconds AFTER step/start.
     events: [
-      { kind: 'request-header', step: null, time: 900, provider: 'p', model: 'm1' },
-      { kind: 'request-header', step: null, time: 1_900, provider: 'q', model: 'm2' },
+      { kind: 'request-header', step: null, time: 1_002, provider: 'p', model: 'm1' },
+      { kind: 'request-header', step: null, time: 2_002, provider: 'q', model: 'm2' },
+    ],
+  }, {
+    turn: 2,
+    steps: [{
+      turn: 2, step: 1, startTime: 3_000, context: 9_000, output: 100, cacheRead: 4_000, cacheWrite: 0,
+      cacheHit: 0.444, tps: 50, ttft: 900, toolOutput: 0,
+    }, {
+      // No header in this step's own window: it keeps the route carried from step 1.
+      turn: 2, step: 2, startTime: 4_000, context: 5_000, output: 100, cacheRead: 1_000, cacheWrite: 0,
+      cacheHit: 0.2, tps: 50, ttft: 900, toolOutput: 0,
+    }],
+    events: [
+      { kind: 'request-header', step: null, time: 3_002, provider: 'p', model: 'm1' },
     ],
   }],
-  stepCount: 1,
+  stepCount: 4,
 }
 
 const remote = {
@@ -205,7 +228,11 @@ if (!statsText.includes('全局缓存命中') || !statsText.includes('12.0K')) {
   throw new Error('stats tab did not render the global cache list')
 }
 if (statsText.includes('未知模型')) throw new Error('cache rows failed to resolve their model')
+if (!statsText.includes('m1 54.0%')) throw new Error('planner cache rows were attributed to the wrong model')
 if (!statsText.includes('m2 0.0%')) throw new Error('model without cache data was not listed')
+// The pre-header step must stay unattributed: the old fallback labelled it with a
+// later turn's model, which is how a qwen request showed up as luna.
+if (statsText.includes('999.0K')) throw new Error('a step before the first header borrowed a later route')
 const statsHead = statsTab.children[0]
 const statsLinks = statsHead.children[1]
 if (!String(statsLinks.children[1].children).includes('会话数据诊断')) {

@@ -546,28 +546,52 @@ window.__ModuleLoader__.load({
           const routes = allRoutes(catalog)
           const plannerRoute = routeOf(phase?.planner)
           const executorRoute = routeOf(phase?.executor)
-          const allSteps = []
+          // `request-header` events are change points, not one stamp per step: DSH
+          // records one only when the route changes, and the route carries into
+          // later turns. A header lands ~2ms after its own step/start, so it belongs
+          // to the step whose window contains it. Steps that record no header keep
+          // the last route seen before them — never a later turn's first header,
+          // which used to paint qwen steps as luna in the cache list.
+          const headerEvents = []
           for (const turn of stats?.turns ?? []) {
-            const headers = (turn.events ?? [])
-              .filter(event => event.kind === 'request-header'
-                && typeof event.provider === 'string'
-                && typeof event.model === 'string')
-              .sort((a, b) => (a.time ?? 0) - (b.time ?? 0))
-            let lastRoute = routeOf(phase?.planner)
-            for (const step of turn.steps ?? []) {
-              const exact = headers.find(event => event.step === step.step)
-              const before = headers.filter(event =>
-                typeof event.time === 'number'
-                && typeof step.startTime === 'number'
-                && event.time <= step.startTime).at(-1)
-              const header = exact ?? before ?? headers[0]
-              const route = header ? `${header.provider}/${header.model}` : lastRoute
-              if (header) lastRoute = route
-              const phaseKey = route === plannerRoute || (header?.model === phase?.planner?.model)
-                ? 'planner'
-                : route === executorRoute || (header?.model === phase?.executor?.model) ? 'executor' : 'other'
-              allSteps.push({ ...step, route, phaseKey })
+            for (const event of turn.events ?? []) {
+              if (event.kind !== 'request-header') continue
+              if (typeof event.provider !== 'string' || typeof event.model !== 'string') continue
+              if (typeof event.time !== 'number') continue
+              headerEvents.push(event)
             }
+          }
+          headerEvents.sort((a, b) => a.time - b.time)
+          const flatSteps = []
+          for (const turn of stats?.turns ?? []) {
+            for (const step of turn.steps ?? []) flatSteps.push(step)
+          }
+          flatSteps.sort((a, b) => (a.startTime ?? 0) - (b.startTime ?? 0))
+          const allSteps = []
+          let cursor = 0
+          let carried
+          for (let index = 0; index < flatSteps.length; index += 1) {
+            const step = flatSteps[index]
+            const next = flatSteps[index + 1]
+            if (typeof step.startTime === 'number') {
+              while (cursor < headerEvents.length && headerEvents[cursor].time <= step.startTime) {
+                carried = headerEvents[cursor]
+                cursor += 1
+              }
+              if (cursor < headerEvents.length
+                && (typeof next?.startTime !== 'number' || headerEvents[cursor].time < next.startTime)) {
+                carried = headerEvents[cursor]
+                cursor += 1
+              }
+            }
+            const header = carried
+            const route = header ? `${header.provider}/${header.model}` : ''
+            const phaseKey = header === undefined
+              ? 'other'
+              : route === plannerRoute || header.model === phase?.planner?.model
+                ? 'planner'
+                : route === executorRoute || header.model === phase?.executor?.model ? 'executor' : 'other'
+            allSteps.push({ ...step, route, phaseKey })
           }
           const plannerSteps = allSteps.filter(step => step.phaseKey === 'planner')
           const executorSteps = allSteps.filter(step => step.phaseKey === 'executor')

@@ -119,9 +119,9 @@ Changing the row config changes the new-Session default; the UI panel, `/executo
 
 ## Reasoning and cache
 
-DSH stores each assistant `reasoning` block in the Session and replays its provider signature on later requests. The planner therefore sees the executor's normal text, tool calls, tool results, and the `enter_plan_mode` report; the executor's provider reasoning item is replayed as provider metadata, not merged into the planner's visible transcript.
+DSH stores each assistant `reasoning` block in the Session. The plugin wraps the LLM service's `stream` method and rebuilds the request messages with a per-route filter before the adapter sees them: messages whose `source.provider` and `source.model` match the request route keep their reasoning and replay signature; messages from another route lose the reasoning block and the replay state, while visible text, tool calls, tool results, and the `enter_plan_mode` report remain.
 
-That item is still carried in the planner request. Qwen's `thinkingSignature` contains a plaintext `reasoning_text`; mpa's contains `encrypted_content`; the `reasoning.text` field can be an empty placeholder because the durable content is not the whole chain. On the next request, `replayedAssistant` recombines the placeholder text with the signature and sends the provider reasoning item again. The plugin does not rewrite loop-built requests: DSH 0.2.2 freezes the `llm/stream` request object, so stripping foreign reasoning needs a core message-projection hook rather than a Loader plugin.
+So the planner route keeps qwen's own reasoning and drops luna's; the executor route keeps luna's own (encrypted) reasoning and drops qwen's (plaintext) reasoning. Both directions are covered. The plugin does not mutate the frozen loop-built request: it clones the message list and passes the clone to the original `llm.stream`, and the core adapter still replays the same-route signature so the executor's own chain stays complete.
 
 The planner and executor prompts are stable and identify the latest plan/report through the transcript, not through interpolated text. That keeps the provider prefix cacheable across handoffs.
 

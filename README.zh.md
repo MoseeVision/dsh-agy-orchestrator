@@ -115,9 +115,9 @@ npm pack
 
 ## 思考链与缓存
 
-DSH 会把 assistant 的 `reasoning` 块存进会话，并在后续请求里按 provider 签名 replay。因此编排模型能看到执行模型的正常文本、tool call、tool result 和 `enter_plan_mode` 报告；执行模型的 provider reasoning item 是作为 provider 元数据 replay 的，不会合并进编排模型的可见对话。
+DSH 会把 assistant 的 `reasoning` 块存进会话。插件包住 LLM 服务的 `stream` 方法，在适配器看到请求之前按当前 route 重建消息列表：`source.provider` 和 `source.model` 与当前请求一致的 assistant 消息保留 reasoning 和 replay 签名；来自另一条 route 的消息删掉 reasoning 块和 replay 状态，但保留可见文本、tool call、tool result 和 `enter_plan_mode` 报告。
 
-但这个 item 仍然在编排请求里。qwen 的 `thinkingSignature` 里是明文 `reasoning_text`；mpa 的 `thinkingSignature` 里是 `encrypted_content`；`reasoning.text` 可能是空占位，因为 durable content 不是完整思考链。下一轮 `replayedAssistant` 会把占位文本和签名重新组装，再把 provider reasoning item 发出去。插件不会改写 loop-built 请求：DSH 0.2.2 的 `llm/stream` 请求对象是 deep-frozen 的，要剔除跨模型 reasoning 需要核心层的 message-projection hook，而不是 Loader 插件。
+所以编排 route 保留 qwen 自己的 reasoning、删掉 luna 的；执行 route 保留 luna 自己的加密 reasoning、删掉 qwen 的明文 reasoning。两个方向都覆盖。插件不改写 frozen 的 loop-built 请求：它克隆消息列表，把克隆交给原来的 `llm.stream`；核心适配器仍然按同 route 的签名 replay，所以执行器自己的思考链保持完整。
 
 编排和执行两边的系统提示词都是稳定的，计划/报告通过 transcript 里的工具调用定位，不把动态文本插进系统提示词；这样 provider 前缀在 handoff 前后仍然可缓存。
 

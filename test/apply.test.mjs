@@ -10,6 +10,7 @@ const { apply, phaseProjection } = await import('../index.js')
 const registrations = new Map()
 const sections = new Map()
 const listeners = new Map()
+const streamedRequests = []
 const guarded = []
 let projection
 let restriction = null
@@ -49,6 +50,7 @@ const ctx = {
   },
   llm: {
     async resolveModelInfo() { return { reasoning: { efforts: [{ id: 'max' }] } } },
+    stream(options) { streamedRequests.push(options); return [] },
   },
   agentDefaultModel: {
     currentSelection() { return { provider: 'aliyun', model: 'qwen/default', reasoningEffort: 'max' } },
@@ -102,6 +104,54 @@ if (restriction === null) throw new Error('planner restriction was not applied')
 // The guard denies write while the projection says planner.
 const guardResult = guarded[0]({ agent, name: 'write' })
 if (typeof guardResult !== 'string' || !guardResult.includes('read-only')) throw new Error('guard did not deny write')
+
+// Cross-route reasoning: each route keeps its own chain of thought and loses
+// the other route's reasoning, while text and tool calls survive.
+const lunaAssistant = {
+  role: 'assistant',
+  source: { kind: 'model', provider: 'mpa', model: 'gpt-6-luna', replayState: { provider: 'mpa', model: 'gpt-6-luna' } },
+  content: [
+    { type: 'reasoning', text: 'luna-private' },
+    { type: 'tool-call', id: 'call-luna', name: 'write', arguments: '{}' },
+  ],
+}
+const qwenAssistant = {
+  role: 'assistant',
+  source: { kind: 'model', provider: 'aliyun', model: 'qwen/planner' },
+  content: [
+    { type: 'reasoning', text: 'qwen-private' },
+    { type: 'text', text: 'visible-plan' },
+  ],
+}
+ctx.llm.stream({ provider: 'aliyun', model: 'qwen/planner', messages: [lunaAssistant, qwenAssistant] })
+const plannerRequest = streamedRequests.at(-1)
+if (plannerRequest.messages[0].content.some(block => block.type === 'reasoning')) {
+  throw new Error('planner request kept the executor reasoning')
+}
+if (plannerRequest.messages[0].source.replayState !== undefined) {
+  throw new Error('planner request kept the executor replay signature')
+}
+if (plannerRequest.messages[0].content[0]?.type !== 'tool-call') {
+  throw new Error('planner request lost the executor tool call')
+}
+if (!plannerRequest.messages[1].content.some(block => block.type === 'reasoning' && block.text === 'qwen-private')) {
+  throw new Error('planner request lost its own reasoning')
+}
+
+ctx.llm.stream({ provider: 'mpa', model: 'gpt-6-luna', messages: [lunaAssistant, qwenAssistant] })
+const executorRequest = streamedRequests.at(-1)
+if (!executorRequest.messages[0].content.some(block => block.type === 'reasoning' && block.text === 'luna-private')) {
+  throw new Error('executor request lost its own reasoning')
+}
+if (executorRequest.messages[0].source.replayState === undefined) {
+  throw new Error('executor request lost its replay signature')
+}
+if (executorRequest.messages[1].content.some(block => block.type === 'reasoning')) {
+  throw new Error('executor request kept the planner reasoning')
+}
+if (!executorRequest.messages[1].content.some(block => block.type === 'text' && block.text === 'visible-plan')) {
+  throw new Error('executor request lost the planner text')
+}
 
 // Simulate a successful exit_plan_mode hand-off: the tool executes before the
 // loop commits its call/result events.

@@ -134,6 +134,46 @@ function normalizeSelection(value) {
   }
 }
 
+/**
+ * Keep an assistant message's reasoning only when it came from the model route
+ * that is about to receive this request. Cross-route reasoning is removed while
+ * visible text, tool calls and tool results stay. This is the per-route part of
+ * the planner/executor contract: the executor keeps its own chain of thought,
+ * but the planner never receives it (and vice versa).
+ */
+export function stripForeignReasoning(messages, route) {
+  if (!Array.isArray(messages) || typeof route?.provider !== 'string' || typeof route?.model !== 'string') {
+    return messages
+  }
+  let changed = false
+  const next = []
+  for (const message of messages) {
+    if (message?.role !== 'assistant' || message.source?.kind !== 'model') {
+      next.push(message)
+      continue
+    }
+    if (message.source.provider === route.provider && message.source.model === route.model) {
+      next.push(message)
+      continue
+    }
+    if (!Array.isArray(message.content) || !message.content.some(block => block?.type === 'reasoning')) {
+      next.push(message)
+      continue
+    }
+    changed = true
+    const content = message.content.filter(block => block?.type !== 'reasoning')
+    // A foreign assistant message that carried only private reasoning has no
+    // visible payload left; drop it instead of sending an empty assistant turn.
+    if (content.length === 0) continue
+    next.push({
+      ...message,
+      content,
+      source: { ...message.source, replayState: undefined },
+    })
+  }
+  return changed ? next : messages
+}
+
 /** Config validation for the Loader and the Settings form. */
 export const Config = {
   '~standard': {
@@ -359,6 +399,29 @@ export function apply(ctx, config) {
   } catch (error) {
     ctx.logger?.warn?.('dsh-agy-orchestrator: ignoring invalid persisted settings: %o', error)
   }
+
+  // DSH builds one immutable request per model call, so the cross-route filter
+  // has to sit in front of the LLM service. The wrapper only changes messages:
+  // the route keeps its own reasoning; messages from another route lose theirs.
+  if (typeof ctx.llm?.stream === 'function') {
+    const originalStream = ctx.llm.stream.bind(ctx.llm)
+    const routeAwareStream = (options) => {
+      if (options === undefined || options === null) return originalStream(options)
+      const route = typeof options.provider === 'string' && typeof options.model === 'string'
+        ? { provider: options.provider, model: options.model }
+        : null
+      if (route === null) return originalStream(options)
+      const messages = stripForeignReasoning(options.messages, route)
+      return messages === options.messages
+        ? originalStream(options)
+        : originalStream({ ...options, messages })
+    }
+    ctx.llm.stream = routeAwareStream
+    ctx.effect(() => () => {
+      if (ctx.llm.stream === routeAwareStream) ctx.llm.stream = originalStream
+    })
+  }
+
   const allowed = new Set([...settings.readOnlyTools, EXIT_PLAN, SET_EXECUTOR])
   const sessionExecutorOverrides = new Map()
   const sessionPlannerOverrides = new Map()

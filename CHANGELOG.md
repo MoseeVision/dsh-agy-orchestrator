@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- Per-route reasoning isolation: each model route keeps its own `reasoning`
+  block and replay signature; messages from another route lose both while
+  visible text, tool calls, tool results, and the `enter_plan_mode` report
+  remain. This covers plaintext (qwen) and encrypted (mpa) providers.
+- Tests for both directions: planner route drops executor reasoning, executor
+  route drops planner reasoning, and each route keeps its own.
+
+### Fixed
+
+- The planner request no longer carries the executor's provider reasoning item.
+- The executor request no longer carries the planner's plaintext reasoning.
+- The executor's own chain of thought and replay signature stay intact across
+  planner/executor handoffs.
+
+### Changed
+
+- The filter wraps the LLM service's `stream` method and clones the message list,
+  so it does not mutate DSH's frozen loop-built request.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added

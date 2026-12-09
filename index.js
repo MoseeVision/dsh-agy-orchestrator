@@ -473,7 +473,16 @@ export function apply(ctx, config) {
   // provider cache keys and usage records stay stable across hand-offs.
   const withEffort = (selection, agent) => {
     if (selection === null || selection === undefined || selection.reasoningEffort !== undefined) return selection
-    for (const candidate of [agent?.model?.current?.(), ctx.agentDefaultModel?.currentSelection?.()]) {
+    // The configured defaults are candidates too: a route recorded without an
+    // effort should inherit the pinned level instead of falling back to whatever
+    // the provider decides, which would also change the cache key mid-Session.
+    const candidates = [
+      agent?.model?.current?.(),
+      ctx.agentDefaultModel?.currentSelection?.(),
+      settings.orchestrator,
+      settings.executor,
+    ]
+    for (const candidate of candidates) {
       let normalized = null
       try {
         normalized = normalizeSelection(candidate)

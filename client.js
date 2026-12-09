@@ -91,10 +91,18 @@ window.__ModuleLoader__.load({
       }
       .dsh-orch-head-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
       .dsh-orch-seg {
-        display: flex; gap: 3px; padding: 2px;
+        position: relative; display: flex; gap: 3px; padding: 2px 2px 8px;
         border: 1px solid rgba(127, 127, 127, 0.24); border-radius: 8px;
         background: rgba(127, 127, 127, 0.06);
       }
+      .dsh-orch-seg-fill {
+        position: absolute; left: 2px; right: 2px; bottom: 2px;
+        display: flex; height: 3px; border-radius: 999px;
+        background: rgba(127, 127, 127, 0.16); overflow: hidden;
+      }
+      .dsh-orch-seg-fill > i { display: block; height: 100%; }
+      .dsh-orch-seg-fill > i[data-kind="cached"] { background: #30a46c; }
+      .dsh-orch-seg-fill > i[data-kind="fresh"] { background: #4084ff; }
       .dsh-orch-seg button {
         flex: 1; min-width: 0; border: 0; border-radius: 5px; background: transparent;
         color: inherit; font: inherit; font-size: 10px; line-height: 1.35;
@@ -122,6 +130,10 @@ window.__ModuleLoader__.load({
       .dsh-orch-spark i { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: rgba(64, 132, 255, 0.55); }
       .dsh-orch-spark i[data-latest="true"] { background: #4084ff; }
       .dsh-orch-cache-models { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 10px; opacity: 0.72; }
+      .dsh-orch-cache-scroll {
+        display: flex; flex-direction: column; gap: 1px;
+        max-height: 480px; overflow-y: auto; overscroll-behavior: contain;
+      }
       .dsh-orch-cache-row { display: flex; align-items: center; gap: 5px; font-size: 10px; line-height: 1.5; }
       .dsh-orch-cache-time { flex: none; width: 42px; opacity: 0.5; font-variant-numeric: tabular-nums; }
       .dsh-orch-cache-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -183,11 +195,23 @@ window.__ModuleLoader__.load({
       const routes = []
       for (const group of catalog?.groups ?? []) {
         for (const model of group.models ?? []) {
+          const efforts = Array.isArray(model.reasoning?.efforts)
+            ? model.reasoning.efforts
+              .filter(effort => typeof effort?.id === 'string' && effort.id !== '')
+              .map(effort => ({
+                id: effort.id,
+                name: typeof effort.name === 'string' && effort.name !== '' ? effort.name : effort.id,
+              }))
+            : []
           routes.push({
             value: `${group.id}/${model.id}`,
             label: `${group.name || group.id} · ${model.name || model.id}`,
             group: group.name || group.id,
             contextWindow: typeof model.contextWindow === 'number' ? model.contextWindow : null,
+            efforts,
+            ...(typeof model.reasoning?.defaultEffort === 'string'
+              ? { defaultEffort: model.reasoning.defaultEffort }
+              : {}),
           })
         }
       }
@@ -247,6 +271,38 @@ window.__ModuleLoader__.load({
           }, options)
         }
 
+        function effortSelect(value, onChange, efforts) {
+          return h('select', {
+            value,
+            onChange: event => onChange(event.target.value),
+          },
+          h('option', { key: '__default', value: '' }, '服务商默认（不固定）'),
+          ...efforts.map(effort => h('option', { key: effort.id, value: effort.id }, effort.name)))
+        }
+
+        /** `provider/model@effort` -> its two halves; the model id may itself contain "/". */
+        function splitSelection(value) {
+          const text = String(value ?? '')
+          const at = text.lastIndexOf('@')
+          return at > 0
+            ? { route: text.slice(0, at), effort: text.slice(at + 1) }
+            : { route: text, effort: '' }
+        }
+
+        function joinSelection(route, effort) {
+          if (route === '') return ''
+          return effort === '' ? route : `${route}@${effort}`
+        }
+
+        function recommendedEffort(entry) {
+          if (entry === undefined || entry.efforts.length === 0) return ''
+          if (entry.defaultEffort !== undefined
+            && entry.efforts.some(effort => effort.id === entry.defaultEffort)) {
+            return entry.defaultEffort
+          }
+          return entry.efforts[entry.efforts.length - 1].id
+        }
+
         function useSessionStats(sessionId) {
           const read = () => {
             try {
@@ -281,6 +337,8 @@ window.__ModuleLoader__.load({
           const [catalog, setCatalog] = React.useState(null)
           const [planner, setPlanner] = React.useState('')
           const [executor, setExecutor] = React.useState('')
+          const [plannerEffort, setPlannerEffort] = React.useState('')
+          const [executorEffort, setExecutorEffort] = React.useState('')
           const [initialPlanner, setInitialPlanner] = React.useState('')
           const [initialExecutor, setInitialExecutor] = React.useState('')
           const [saveDefault, setSaveDefault] = React.useState(true)
@@ -300,6 +358,24 @@ window.__ModuleLoader__.load({
             let cancelled = false
             setError(null)
             setMessage(null)
+            // `initialX` keeps exactly what the session uses now (route, maybe @effort).
+            // When no effort is recorded yet, preselect the model's own effort so the
+            // first Apply pins it instead of leaving the provider default in charge.
+            const adopt = (plannerValue, executorValue, catalogValue) => {
+              const knownRoutes = allRoutes(catalogValue)
+              const plannerParts = splitSelection(plannerValue ?? '')
+              const executorParts = splitSelection(executorValue ?? '')
+              const plannerEntry = knownRoutes.find(route => route.value === plannerParts.route)
+              const executorEntry = knownRoutes.find(route => route.value === executorParts.route)
+              const nextPlannerEffort = plannerParts.effort || recommendedEffort(plannerEntry)
+              const nextExecutorEffort = executorParts.effort || recommendedEffort(executorEntry)
+              setPlanner(plannerParts.route)
+              setExecutor(executorParts.route)
+              setPlannerEffort(nextPlannerEffort)
+              setExecutorEffort(nextExecutorEffort)
+              setInitialPlanner(plannerParts.route === '' ? '' : plannerValue ?? '')
+              setInitialExecutor(executorParts.route === '' ? '' : executorValue ?? '')
+            }
             ;(async () => {
               try {
                 const cat = await loadCatalog(ctx)
@@ -318,10 +394,7 @@ window.__ModuleLoader__.load({
                   setCommandReady(false)
                   const fallbackPlanner = routeOf(phase?.planner)
                     || routeOf(modelSelection?.lastUsed)
-                  setPlanner(fallbackPlanner || '')
-                  setExecutor(routeOf(phase?.executor) || '')
-                  setInitialPlanner(fallbackPlanner || '')
-                  setInitialExecutor(routeOf(phase?.executor) || '')
+                  adopt(fallbackPlanner, routeOf(phase?.executor), cat)
                   return
                 }
                 if (!described.ok) {
@@ -333,10 +406,7 @@ window.__ModuleLoader__.load({
                   setCommandReady(false)
                   const fallbackPlanner = routeOf(phase?.planner)
                     || routeOf(modelSelection?.lastUsed)
-                  setPlanner(fallbackPlanner || '')
-                  setExecutor(routeOf(phase?.executor) || '')
-                  setInitialPlanner(fallbackPlanner || '')
-                  setInitialExecutor(routeOf(phase?.executor) || '')
+                  adopt(fallbackPlanner, routeOf(phase?.executor), cat)
                   return
                 }
 
@@ -353,10 +423,7 @@ window.__ModuleLoader__.load({
                   && fields['executor model'] !== 'not configured'
                   ? fields['executor model']
                   : routeOf(phase?.executor)
-                setPlanner(chosenPlanner || '')
-                setExecutor(chosenExecutor || '')
-                setInitialPlanner(chosenPlanner || '')
-                setInitialExecutor(chosenExecutor || '')
+                adopt(chosenPlanner, chosenExecutor, cat)
               } catch (failure) {
                 if (!cancelled) setError(failure instanceof Error ? failure.message : String(failure))
               }
@@ -371,6 +438,10 @@ window.__ModuleLoader__.load({
           }
           const plannerRoutes = ensureOption(planner)
           const executorRoutes = ensureOption(executor)
+          const plannerEntry = routes.find(route => route.value === planner)
+          const executorEntry = routes.find(route => route.value === executor)
+          const plannerEfforts = plannerEntry?.efforts ?? []
+          const executorEfforts = executorEntry?.efforts ?? []
 
           const apply = async () => {
             if (!commandReady) return
@@ -378,16 +449,18 @@ window.__ModuleLoader__.load({
             setError(null)
             setMessage(null)
             try {
+              const plannerValue = joinSelection(planner, plannerEffort)
+              const executorValue = joinSelection(executor, executorEffort)
               const lines = []
-              if (planner !== '' && planner !== initialPlanner) lines.push(`/planner ${planner}`)
-              if (executor !== '' && executor !== initialExecutor) lines.push(`/executor ${executor}`)
+              if (plannerValue !== '' && plannerValue !== initialPlanner) lines.push(`/planner ${plannerValue}`)
+              if (executorValue !== '' && executorValue !== initialExecutor) lines.push(`/executor ${executorValue}`)
               if (saveDefault) {
-                if (planner !== '') lines.push(`/planner default ${planner}`)
-                if (executor !== '') lines.push(`/executor default ${executor}`)
+                if (plannerValue !== '') lines.push(`/planner default ${plannerValue}`)
+                if (executorValue !== '') lines.push(`/executor default ${executorValue}`)
               }
               for (const line of lines) await runCommand(ctx, sessionId, line)
-              setInitialPlanner(planner)
-              setInitialExecutor(executor)
+              setInitialPlanner(plannerValue)
+              setInitialExecutor(executorValue)
               setMessage(lines.length === 0 ? '没有需要应用的改动' : '已应用')
             } catch (failure) {
               setError(failure instanceof Error ? failure.message : String(failure))
@@ -455,10 +528,26 @@ window.__ModuleLoader__.load({
                 h('b', { title: routeOf(phase?.executor) || '未记录' }, shortModel(phase?.executor) || '未记录'))),
             h('label', { className: 'dsh-orch-field' },
               h('span', null, '编排模型'),
-              routeSelect(planner, setPlanner, plannerRoutes)),
+              routeSelect(planner, value => {
+                setPlanner(value)
+                const entry = routes.find(route => route.value === value)
+                setPlannerEffort(recommendedEffort(entry))
+              }, plannerRoutes)),
+            plannerEfforts.length === 0 ? null : h('label', { className: 'dsh-orch-field' },
+              h('span', null, '编排档位'),
+              effortSelect(plannerEffort, setPlannerEffort, plannerEfforts)),
             h('label', { className: 'dsh-orch-field' },
               h('span', null, '执行模型'),
-              routeSelect(executor, setExecutor, executorRoutes)),
+              routeSelect(executor, value => {
+                setExecutor(value)
+                const entry = routes.find(route => route.value === value)
+                setExecutorEffort(recommendedEffort(entry))
+              }, executorRoutes)),
+            executorEfforts.length === 0 ? null : h('label', { className: 'dsh-orch-field' },
+              h('span', null, '执行档位'),
+              effortSelect(executorEffort, setExecutorEffort, executorEfforts)),
+            h('div', { className: 'dsh-orch-hint' },
+              '档位会写进每次请求；固定后缓存不会被档位变化打断。“服务商默认”是不指定，由对方决定。'),
             h('label', { className: 'dsh-orch-check' },
               h('input', {
                 type: 'checkbox',
@@ -669,17 +758,34 @@ window.__ModuleLoader__.load({
               title: entry.route,
             }, `${modelLabel(entry.route)} ${formatPercent(entry.context > 0 ? entry.read / entry.context : null)}`))),
             cacheRows.length === 0 ? h('div', { className: 'dsh-orch-hint' }, '还没有缓存记录。') : null,
-            ...cacheRows.map(cacheEntry))
+            h('div', { className: 'dsh-orch-cache-scroll' }, ...cacheRows.map(cacheEntry)))
 
           const segButton = (key, label, small) => h('button', {
             type: 'button',
             'data-active': scope === key,
             onClick: () => setScope(key),
           }, label, h('small', null, small))
+          // Bottom strip of the scope switch: how much of the window this Session
+          // holds, left to right. Green is the part served from cache, blue is new
+          // input, grey is still free.
+          const lastCacheRead = typeof last?.cacheRead === 'number' ? Math.max(0, last.cacheRead) : 0
+          const usedShare = used !== null && window > 0 ? Math.min(100, used / window * 100) : 0
+          const cachedShare = used !== null && window > 0
+            ? Math.min(usedShare, Math.min(used, lastCacheRead) / window * 100)
+            : 0
+          const segFill = h('i', {
+            className: 'dsh-orch-seg-fill',
+            title: used === null
+              ? '上下文占用未知'
+              : `上下文 ${formatTokenShort(used)} / ${formatTokenShort(window)} · 缓存 ${formatTokenShort(lastCacheRead)}`,
+          },
+          h('i', { 'data-kind': 'cached', style: { width: `${cachedShare}%` } }),
+          h('i', { 'data-kind': 'fresh', style: { width: `${Math.max(0, usedShare - cachedShare)}%` } }))
           const seg = h('div', { className: 'dsh-orch-seg' },
             segButton('all', '全部', `${formatTokenShort(totalOutput)} out`),
             segButton('planner', '规划', `${shortModel(phase?.planner) || '—'} ${formatPercent(share(plannerSteps))}`),
-            segButton('executor', '执行', `${shortModel(phase?.executor) || '—'} ${formatPercent(share(executorSteps))}`))
+            segButton('executor', '执行', `${shortModel(phase?.executor) || '—'} ${formatPercent(share(executorSteps))}`),
+            segFill)
 
           if (stats === null || allSteps.length === 0) {
             return h('div', { className: 'dsh-orch-tab' },
@@ -749,9 +855,9 @@ window.__ModuleLoader__.load({
             onClick: () => {
               try {
                 ctx.layout.openRightbar(true, false)
-                ctx.sidebarRight.openTab(TAB_KIND)
+                ctx.sidebarRight.openTab(STATS_KIND)
               } catch (error) {
-                console.warn('dsh-agy-orchestrator: cannot open settings tab', error)
+                console.warn('dsh-agy-orchestrator: cannot open stats tab', error)
               }
             },
           },

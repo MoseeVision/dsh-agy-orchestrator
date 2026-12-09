@@ -53,28 +53,30 @@ npm pack
 1. 新建会话，Agent 预设选 **AGY Orchestrator**。
 2. 用会话顶部的模型选择器选编排模型。
 3. 选执行模型：
-   - **界面**：右侧栏引导页（**开始**）→ **编排器设置** → 选两个模型 → **应用**；会话标题栏的 **编排 / 执行** 徽章打开同一个页签；
-   - `/executor <provider>/<model>` / `/planner <provider>/<model>`：本会话立即生效；
+   - **界面**：右侧栏引导页（**开始**）→ **编排器设置** → 选两个模型和各自的推理档位 → **应用**；会话标题栏的 **编排 / 执行** 徽章直接打开 **编排统计**，统计页里有回设置的入口；
+   - `/executor <provider>/<model>[@effort]` / `/planner <provider>/<model>[@effort]`：本会话立即生效；
    - `/executor reset` / `/planner reset`：撤销本会话覆盖；
    - 或让编排模型调用 `set_executor_model`。
 4. 正常提任务。编排模型调查、出计划、调 `exit_plan_mode`；执行模型改文件、跑验证、调 `enter_plan_mode` 汇报；编排模型验收后回答你。
 
+推理档位要固定。档位是路由的一部分：同一个模型在 `medium` 和 `max` 下是两个不同的前缀，档位在会话中途变化会直接丢掉缓存。设置页会预选模型自己的档位，点**应用**时和模型一起写进请求；只有确实想交给服务商默认时才选 **服务商默认（不固定）**。
+
 每条真实的用户消息都会开启一个编排回合，即使上一轮结束在执行阶段。
 
-**编排器设置** 和 **编排统计** 两个页签在右侧栏里，和 **会话数据诊断** 并排。设置页显示当前阶段、两个模型和 **同时设为新会话默认**；统计页按阶段汇总 Token、缓存、速度和模型，并带速度历史。底部缓存列表是全局的（所有会话、全部模型），按时间打印每个请求的时间、Token 对、进度条和命中率。默认值保存在 `~/.dsh/storages/dsh-agy-orchestrator/settings.json`；如果新文件不存在，插件会只读一次旧的 `dsh-orchestrator` 位置。
+**编排器设置** 和 **编排统计** 两个页签在右侧栏里，和 **会话数据诊断** 并排。设置页显示当前阶段、两个模型、两个推理档位和 **同时设为新会话默认**；统计页按阶段汇总 Token、缓存、速度和模型，并带速度历史。阶段切换条底部有一条细带显示当前上下文占用：绿色是从缓存读到的部分，蓝色是新增输入，灰色是剩余空间。底部缓存列表是全局的（所有会话、全部模型），按时间打印每个请求的时间、Token 对、进度条和命中率，超过 30 条改为滚动。默认值保存在 `~/.dsh/storages/dsh-agy-orchestrator/settings.json`；如果新文件不存在，插件会只读一次旧的 `dsh-orchestrator` 位置。
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
 | `/planner` | 查看编排模型和默认值。 |
-| `/planner <provider>/<model>` | 本会话改编排模型。 |
+| `/planner <provider>/<model>[@effort]` | 本会话改编排模型。 |
 | `/planner reset` | 撤销本会话覆盖。 |
-| `/planner default <provider>/<model>` | 保存新会话默认。 |
+| `/planner default <provider>/<model>[@effort]` | 保存新会话默认。 |
 | `/executor` | 查看执行模型和默认值。 |
-| `/executor <provider>/<model>` | 本会话改执行模型。 |
+| `/executor <provider>/<model>[@effort]` | 本会话改执行模型。 |
 | `/executor reset` | 撤销本会话覆盖。 |
-| `/executor default <provider>/<model>` | 保存新会话默认。 |
+| `/executor default <provider>/<model>[@effort]` | 保存新会话默认。 |
 | `/orchestrator` | 查看阶段、两个模型、计划/报告大小和待处理交接。 |
 
 ## 工具

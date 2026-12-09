@@ -56,29 +56,31 @@ Install the produced `dsh-agy-orchestrator-1.0.0.tgz` as a local bundle, or poin
 1. New Session → preset picker → **AGY Orchestrator**.
 2. Pick the planner model in the normal model picker.
 3. Pick the executor model:
-   - **UI**: right-sidebar guide → **编排器设置** → choose both models → **应用**. The **编排 / 执行** chip in the Session header opens the same tab.
-   - `/executor <provider>/<model>` for this Session.
-   - `/planner <provider>/<model>` for this Session's planner.
+   - **UI**: right-sidebar guide → **编排器设置** → choose both models and their reasoning effort → **应用**. The **编排 / 执行** chip in the Session header opens **编排统计** directly; the stats tab links back to settings.
+   - `/executor <provider>/<model>[@effort]` for this Session.
+   - `/planner <provider>/<model>[@effort]` for this Session's planner.
    - `/executor reset` / `/planner reset` to drop the Session override.
    - Ask the planner to call `set_executor_model` in conversation.
 4. Ask for work. The planner inspects and calls `exit_plan_mode`; the executor edits, runs, and verifies; the planner reviews and answers you.
 
+Pin the reasoning effort for both models. An effort is part of the route: the same model at `medium` and at `max` is two different prefixes, so an unpinned effort can flip mid-Session and throw away the cache. The settings tab preselects the model's own effort and writes it with the route on Apply; pick **服务商默认（不固定）** only when you deliberately want the provider's own default.
+
 Every real user message starts a planning turn, even when the previous turn ended in the executor phase.
 
-The **编排器设置** and **编排统计** tabs sit next to **会话数据诊断** in the right sidebar. Settings shows the current phase, both models, and the **同时设为新会话默认** checkbox. Stats shows the phase split plus token usage, cache, speed, and a speed history. The cache list is global (all sessions, all models): it prints each request's time, token pair, bar, and hit rate. Defaults live in `~/.dsh/storages/dsh-agy-orchestrator/settings.json`; if that file does not exist, the plugin reads the old `dsh-orchestrator` location once.
+The **编排器设置** and **编排统计** tabs sit next to **会话数据诊断** in the right sidebar. Settings shows the current phase, both models, both reasoning efforts, and the **同时设为新会话默认** checkbox. Stats shows the phase split plus token usage, cache, speed, and a speed history. The scope switch carries a thin bottom strip for the current context: green is the part served from cache, blue is new input, grey is free. The cache list is global (all sessions, all models): it prints each request's time, token pair, bar, and hit rate, and scrolls after 30 rows. Defaults live in `~/.dsh/storages/dsh-agy-orchestrator/settings.json`; if that file does not exist, the plugin reads the old `dsh-orchestrator` location once.
 
 ## Commands
 
 | Command | Meaning |
 |---|---|
 | `/planner` | Show the planner model and defaults. |
-| `/planner <provider>/<model>` | Set the planner for this Session. |
+| `/planner <provider>/<model>[@effort]` | Set the planner for this Session. |
 | `/planner reset` | Drop the Session planner override. |
-| `/planner default <provider>/<model>` | Save the new-Session planner default. |
+| `/planner default <provider>/<model>[@effort]` | Save the new-Session planner default. |
 | `/executor` | Show the executor model and defaults. |
-| `/executor <provider>/<model>` | Set the executor for this Session. |
+| `/executor <provider>/<model>[@effort]` | Set the executor for this Session. |
 | `/executor reset` | Drop the Session executor override. |
-| `/executor default <provider>/<model>` | Save the new-Session executor default. |
+| `/executor default <provider>/<model>[@effort]` | Save the new-Session executor default. |
 | `/orchestrator` | Show phase, both models, plan/report sizes, and any pending handoff. |
 
 ## Tools

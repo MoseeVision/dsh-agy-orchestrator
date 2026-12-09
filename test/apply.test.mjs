@@ -253,6 +253,32 @@ if (JSON.stringify([...restriction]) !== JSON.stringify(firstPlannerTools)) {
   throw new Error('planner tool set changed after the round trip')
 }
 
+// Effort is part of the route: `/planner provider/model@effort` must record and
+// select it, and a missing level must be rejected rather than silently dropped.
+const plannerCommand = registrations.get('cmd:planner')
+// Put the *folded* phase back on the planner side: the projection reads committed
+// tool events, not just the execute() call above.
+freshSession.events.push({
+  type: 'tool/call',
+  data: { name: 'enter_plan_mode', arguments: JSON.stringify({ reason: 'done' }), callId: 'c4' },
+})
+freshSession.events.push({ type: 'tool/result', data: { message: { source: { callId: 'c4' }, isError: false } } })
+// `freshAgent` reuses `agent.model`, whose select() writes into the original
+// session's event list, so watch that list for the recorded selection.
+const selectionMark = session.events.length
+const selected = await plannerCommand.handler({ agent: freshAgent, rawInput: 'aliyun/qwen/planner@max' })
+if (selected.kind !== 'success') throw new Error(`effort route was rejected: ${selected.text}`)
+const selectionEvent = session.events.slice(selectionMark).filter(event => event.type === 'model/selection').at(-1)
+if (selectionEvent?.data.reasoningEffort !== 'max') throw new Error('effort did not reach the selection')
+const savedDefault = await plannerCommand.handler({ agent: freshAgent, rawInput: 'default aliyun/qwen/planner@max' })
+if (savedDefault.kind !== 'success' || !savedDefault.text.includes('@max')) {
+  throw new Error(`default effort was not confirmed: ${savedDefault.text}`)
+}
+const persistedState = JSON.parse(fs.readFileSync(path.join(process.env.DSH_HOME, 'storages', 'dsh-agy-orchestrator', 'settings.json'), 'utf8'))
+if (persistedState.defaultPlanner?.reasoningEffort !== 'max') throw new Error('default effort was not persisted')
+const unsupported = await plannerCommand.handler({ agent: freshAgent, rawInput: 'aliyun/qwen/planner@bogus' })
+if (unsupported.kind !== 'error') throw new Error('unsupported effort level was accepted')
+
 // The root-level client-discovery row must not register any Host behavior.
 apply(undefined, { clientOnly: true })
 

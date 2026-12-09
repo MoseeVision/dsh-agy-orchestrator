@@ -464,7 +464,9 @@ export function apply(ctx, config) {
 
   const isOrchestrator = agent => isPrimary(agent) && presetOf(agent) === 'agy-orchestrator'
 
-  const selectionLabel = selection => selection === null ? 'not configured' : `${selection.provider}/${selection.model}`
+  const selectionLabel = selection => selection === null
+    ? 'not configured'
+    : `${selection.provider}/${selection.model}${selection.reasoningEffort === undefined ? '' : `@${selection.reasoningEffort}`}`
 
   // A configured route may omit reasoningEffort while the session/global
   // default for the same provider/model still carries it. Keep that effort so
@@ -604,9 +606,17 @@ export function apply(ctx, config) {
   }
 
   const parseRoute = (text) => {
-    const separator = text.indexOf('/')
-    if (separator <= 0 || separator === text.length - 1) return null
-    return { provider: text.slice(0, separator), model: text.slice(separator + 1) }
+    const at = text.lastIndexOf('@')
+    const head = at > 0 ? text.slice(0, at) : text
+    const effort = at > 0 ? text.slice(at + 1).trim() : ''
+    if (at > 0 && effort === '') return null
+    const separator = head.indexOf('/')
+    if (separator <= 0 || separator === head.length - 1) return null
+    return {
+      provider: head.slice(0, separator),
+      model: head.slice(separator + 1),
+      ...(effort === '' ? {} : { reasoningEffort: effort }),
+    }
   }
 
   const setDefault = (kind, selection) => {
@@ -645,7 +655,7 @@ export function apply(ctx, config) {
           }
           settings.executor = selection
           sessionExecutorOverrides.delete(agent.session.id)
-          return { kind: 'success', text: `Default executor set to ${selection.provider}/${selection.model} for new Sessions.` }
+          return { kind: 'success', text: `Default executor set to ${selectionLabel(selection)} for new Sessions.` }
         }
         if (text === 'reset' || text === 'auto') {
           sessionExecutorOverrides.set(agent.session.id, { reset: true })
@@ -661,7 +671,7 @@ export function apply(ctx, config) {
           return { kind: 'error', text: `Cannot use ${selection.provider}/${selection.model}: ${error instanceof Error ? error.message : String(error)}` }
         }
         sessionExecutorOverrides.set(agent.session.id, selection)
-        return { kind: 'success', text: `Executor model set to ${selection.provider}/${selection.model} for this Session.` }
+        return { kind: 'success', text: `Executor model set to ${selectionLabel(selection)} for this Session.` }
       },
     }), 'dsh-agy-orchestrator: /executor command')
 
@@ -692,7 +702,7 @@ export function apply(ctx, config) {
             return { kind: 'error', text: `Cannot use ${selection.provider}/${selection.model}: ${error instanceof Error ? error.message : String(error)}` }
           }
           settings.orchestrator = selection
-          return { kind: 'success', text: `Default planner set to ${selection.provider}/${selection.model} for new Sessions.` }
+          return { kind: 'success', text: `Default planner set to ${selectionLabel(selection)} for new Sessions.` }
         }
         if (text === 'reset' || text === 'auto') {
           sessionPlannerOverrides.delete(agent.session.id)
@@ -726,7 +736,7 @@ export function apply(ctx, config) {
             return { kind: 'error', text: `Cannot switch to ${selection.provider}/${selection.model}: ${error instanceof Error ? error.message : String(error)}` }
           }
         }
-        return { kind: 'success', text: `Planning model set to ${selection.provider}/${selection.model} for this Session.` }
+        return { kind: 'success', text: `Planning model set to ${selectionLabel(selection)} for this Session.` }
       },
     }), 'dsh-agy-orchestrator: /planner command')
 

@@ -11,14 +11,39 @@ let openedKind = null
 let rightbarOpened = null
 let startedSession = null
 
+// Enough of the hook contract to render, let async effects settle, and render
+// again with the state they produced. Slots are assigned in call order, so a
+// second render of the same component instance sees the loaded catalog.
+let hookStore = []
+let effectSlots = new Set()
+let hookCursor = 0
+
+function resetHooks() {
+  hookStore = []
+  effectSlots = new Set()
+  hookCursor = 0
+}
+
+function renderComponent(component, props) {
+  hookCursor = 0
+  return component(props)
+}
+
 const React = {
   createElement(type, props, ...children) {
     return { type, props: props ?? {}, children }
   },
   useState(initial) {
-    return [typeof initial === 'function' ? initial() : initial, () => {}]
+    const slot = hookCursor++
+    if (!(slot in hookStore)) hookStore[slot] = typeof initial === 'function' ? initial() : initial
+    return [hookStore[slot], next => {
+      hookStore[slot] = typeof next === 'function' ? next(hookStore[slot]) : next
+    }]
   },
   useEffect(fn) {
+    const slot = hookCursor++
+    if (effectSlots.has(slot)) return
+    effectSlots.add(slot)
     return fn()
   },
 }
@@ -89,14 +114,42 @@ const statsSnapshot = {
   stepCount: 4,
 }
 
+const executedCommands = []
+
 const remote = {
   session: {
     async modelCatalog() {
-      return { ok: true, value: { groups: [{ id: 'p', name: 'P', models: [{ id: 'm1', name: 'M1', contextWindow: 272_000 }] }] } }
+      return {
+        ok: true,
+        value: {
+          groups: [
+            {
+              id: 'p',
+              name: 'P',
+              models: [{
+                id: 'm1',
+                name: 'M1',
+                contextWindow: 272_000,
+                reasoning: { efforts: [{ id: 'medium', name: '中' }, { id: 'max', name: '最高' }], defaultEffort: 'max' },
+              }],
+            },
+            {
+              id: 'q',
+              name: 'Q',
+              models: [{
+                id: 'm2',
+                name: 'M2',
+                reasoning: { efforts: [{ id: 'low', name: '低' }, { id: 'high', name: '高' }], defaultEffort: 'high' },
+              }],
+            },
+          ],
+        },
+      }
     },
   },
   commands: {
-    async execute() {
+    async execute(sessionId, line) {
+      executedCommands.push(line)
       return { ok: true, value: { result: { kind: 'success', text: 'phase: orchestrator\nplanner model: p/m1\nexecutor model: q/m2\nplan: none\nreport: none\npending: none' } } }
     },
   },
@@ -175,7 +228,8 @@ const phase = {
   },
 }
 
-const settingsTab = settingsCell.component({ ...phase, sessionId: 's1' })
+resetHooks()
+const settingsTab = renderComponent(settingsCell.component, { ...phase, sessionId: 's1' })
 if (settingsTab === null || settingsTab.type !== 'div' || settingsTab.props.className !== 'dsh-orch-tab') {
   throw new Error('settings tab body did not render')
 }
@@ -199,8 +253,27 @@ if (chip.type !== 'button' || !JSON.stringify(chip.children).includes('执行'))
   throw new Error('phase chip is wrong')
 }
 chip.props.onClick()
-if (openedKind !== 'agy-orchestrator-settings') throw new Error('phase chip did not open the settings tab')
+if (openedKind !== 'agy-orchestrator-stats') throw new Error('phase chip did not open the stats tab')
 if (rightbarOpened === null || rightbarOpened.track !== true) throw new Error('rightbar was not opened')
+
+// Settings tab: the effort selects come from the catalog and Apply pins them into
+// the command, so a session cannot silently run on the provider default.
+await new Promise(resolve => setTimeout(resolve, 0))
+const loadedSettings = renderComponent(settingsCell.component, { ...phase, sessionId: 's1' })
+const settingsText = JSON.stringify(loadedSettings)
+if (!settingsText.includes('编排档位') || !settingsText.includes('执行档位')) {
+  throw new Error('settings tab did not render the effort selects')
+}
+const actions = loadedSettings.children[loadedSettings.children.length - 1]
+if (actions?.type !== 'div' || actions.props.className !== 'dsh-orch-actions') {
+  throw new Error('settings actions row is missing')
+}
+await actions.children[0].props.onClick()
+for (const expected of ['/planner p/m1@max', '/executor q/m2@high', '/planner default p/m1@max', '/executor default q/m2@high']) {
+  if (!executedCommands.includes(expected)) {
+    throw new Error(`apply did not send "${expected}" (sent: ${executedCommands.join(' | ')})`)
+  }
+}
 
 const standardProjection = {
   useProjection(key) {
@@ -208,7 +281,8 @@ const standardProjection = {
     return undefined
   },
 }
-const standardTab = settingsCell.component({ ...standardProjection, sessionId: 's1' })
+resetHooks()
+const standardTab = renderComponent(settingsCell.component, { ...standardProjection, sessionId: 's1' })
 const standardEmpty = standardTab.children[1]
 const newSessionButton = standardEmpty.children[2].children[0]
 newSessionButton.props.onClick()
@@ -216,7 +290,8 @@ if (startedSession?.options?.agentPreset !== 'agy-orchestrator') throw new Error
 const standardChip = cells.get('conversation.session.header.utilities')[0].component(standardProjection)
 if (standardChip !== null) throw new Error('phase chip must stay hidden outside Orchestrator Sessions')
 
-const statsTab = statsCell.component({ ...phase, sessionId: 's1' })
+resetHooks()
+const statsTab = renderComponent(statsCell.component, { ...phase, sessionId: 's1' })
 if (statsTab === null || statsTab.type !== 'div' || statsTab.props.className !== 'dsh-orch-tab') {
   throw new Error('stats tab body did not render')
 }
@@ -233,6 +308,8 @@ if (!statsText.includes('m2 0.0%')) throw new Error('model without cache data wa
 // The pre-header step must stay unattributed: the old fallback labelled it with a
 // later turn's model, which is how a qwen request showed up as luna.
 if (statsText.includes('999.0K')) throw new Error('a step before the first header borrowed a later route')
+if (!statsText.includes('dsh-orch-cache-scroll')) throw new Error('cache list is not wrapped in a scroll container')
+if (!statsText.includes('dsh-orch-seg-fill')) throw new Error('scope switch is missing the context fill strip')
 const statsHead = statsTab.children[0]
 const statsLinks = statsHead.children[1]
 if (!String(statsLinks.children[1].children).includes('会话数据诊断')) {

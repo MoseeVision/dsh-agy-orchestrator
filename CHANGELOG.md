@@ -3,6 +3,33 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-09
+
+### Added
+
+- Reasoning effort is configured per model in the settings tab. The tab reads
+  each model's advertised levels from the catalog, preselects the model's own
+  effort, and writes it with the route on Apply. `服务商默认（不固定）` stays
+  available for the cases where the provider default is wanted.
+- `/planner` and `/executor` accept `provider/model@effort` in both the
+  per-Session and `default` forms, and the Host validates the level against the
+  model before recording it.
+- The scope switch carries a bottom strip for the current context: the part
+  served from cache, the new input, and the free remainder in three colors.
+
+### Changed
+
+- The Session-header phase chip now opens **编排统计** instead of the settings
+  tab; settings is still reachable from the stats header and the sidebar guide.
+- The global cache list scrolls inside the card after 30 rows instead of growing
+  without bound.
+
+### Fixed
+
+- A model could run part of a Session with no reasoning effort and part of it
+  with one, which changes the provider prefix and drops the cache on the
+  transition. Effort is now part of the stored route.
+
 ## [1.1.1] - 2026-12-09
 
 ### Fixed

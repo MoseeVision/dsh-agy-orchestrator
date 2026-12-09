@@ -1,6 +1,6 @@
 {
   "name": "dsh-agy-orchestrator",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "type": "module",
   "description": "Two-model planner/executor mode for DeepSeek Harness: a read-only planner and an executor share one Session, hand off turns, and keep each model's native toolset.",
   "license": "MIT",

@@ -119,7 +119,9 @@ Changing the row config changes the new-Session default; the UI panel, `/executo
 
 ## Reasoning and cache
 
-DSH stores each assistant `reasoning` block in the Session and replays its provider signature on later requests. The planner therefore sees the executor's normal text, tool calls, tool results, and the `enter_plan_mode` report; the executor's provider reasoning item is replayed as provider metadata, not merged into the planner's visible transcript. The plugin does not rewrite loop-built requests: DSH 0.2.2 freezes the `llm/stream` request object, so stripping foreign reasoning needs a core message-projection hook rather than a Loader plugin.
+DSH stores each assistant `reasoning` block in the Session and replays its provider signature on later requests. The planner therefore sees the executor's normal text, tool calls, tool results, and the `enter_plan_mode` report; the executor's provider reasoning item is replayed as provider metadata, not merged into the planner's visible transcript.
+
+That item is still carried in the planner request. Qwen's `thinkingSignature` contains a plaintext `reasoning_text`; mpa's contains `encrypted_content`; the `reasoning.text` field can be an empty placeholder because the durable content is not the whole chain. On the next request, `replayedAssistant` recombines the placeholder text with the signature and sends the provider reasoning item again. The plugin does not rewrite loop-built requests: DSH 0.2.2 freezes the `llm/stream` request object, so stripping foreign reasoning needs a core message-projection hook rather than a Loader plugin.
 
 The planner and executor prompts are stable and identify the latest plan/report through the transcript, not through interpolated text. That keeps the provider prefix cacheable across handoffs.
 

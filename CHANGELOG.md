@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-13
+
+### Fixed
+
+- The preset composes again on DSH 0.3. `@deepseek-ai/dsh-tool-office` became
+  `@deepseek-ai/dsh-tool-document` in 0.2.3, and a preset row naming the old
+  package fails to resolve, which removed the whole Orchestrator mode from the
+  preset picker.
+- The planner allow-list reads the tool set through the root registry
+  (`tools.getAll()`), because 0.2.3 removed `tools.definitions()`. Without it
+  the planner restriction was silently skipped.
+- Preset detection reads `sessionProjections.getProjections()`, renamed from
+  `snapshot()` in 0.2.3-alpha.4, so the mode still recognises its own Sessions.
+- Tool registrations no longer pass the removed `{ when }` filter; each tool
+  still refuses calls outside its phase.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added

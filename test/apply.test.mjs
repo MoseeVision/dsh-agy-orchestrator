@@ -7,6 +7,7 @@ import path from 'node:path'
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-agy-orch-test-'))
 const { apply, phaseProjection } = await import('../index.js')
 
+const toolNames = () => ['read', 'write', 'edit', 'pwsh', 'glob', 'grep', 'web_search', 'web_fetch', 'skill', 'todo_write', 'ask_user_question', 'exit_plan_mode', 'enter_plan_mode', 'set_executor_model']
 const registrations = new Map()
 const sections = new Map()
 const listeners = new Map()
@@ -20,10 +21,8 @@ const ctx = {
   tools: {
     register(definition, options) { registrations.set(definition.name, { definition, options }) },
     guard(fn) { guarded.push(fn) },
-    definitions() {
-      return ['read', 'write', 'edit', 'pwsh', 'glob', 'grep', 'web_search', 'web_fetch', 'skill', 'todo_write', 'ask_user_question', 'exit_plan_mode', 'enter_plan_mode', 'set_executor_model']
-        .map(name => ({ name }))
-    },
+    // 0.2.3 replaced `definitions()` with the root registry's `getAll()`.
+    getAll() { return toolNames().map(name => ({ name })) },
     restrict({ allow }) {
       restriction = [...allow]
       return () => { restriction = null }
@@ -44,7 +43,8 @@ const ctx = {
         },
       })
     },
-    snapshot(session) {
+    // 0.2.3-alpha.4 renamed `snapshot()` to `getProjections()`.
+    getProjections(session) {
       return { values: { agentPreset: session.preset ?? 'agy-orchestrator' } }
     },
   },
@@ -87,7 +87,12 @@ const agent = {
     current: () => ({ provider: 'aliyun', model: 'qwen/planner', reasoningEffort: 'max' }),
     select(selection) { session.events.push({ type: 'model/selection', data: selection }) },
   },
-  ctx: { tools: { restrict({ allow }) { restriction = [...allow]; return () => { restriction = null } } } },
+  ctx: {
+    tools: {
+      restrict({ allow }) { restriction = [...allow]; return () => { restriction = null } },
+      getAll() { return toolNames().map(name => ({ name })) },
+    },
+  },
 }
 
 const created = listeners.get('agent/created')
@@ -278,6 +283,12 @@ const persistedState = JSON.parse(fs.readFileSync(path.join(process.env.DSH_HOME
 if (persistedState.defaultPlanner?.reasoningEffort !== 'max') throw new Error('default effort was not persisted')
 const unsupported = await plannerCommand.handler({ agent: freshAgent, rawInput: 'aliyun/qwen/planner@bogus' })
 if (unsupported.kind !== 'error') throw new Error('unsupported effort level was accepted')
+
+// 0.2.3 renamed the Office tools to `document_*`; a preset that still names the
+// old package fails to compose and the whole mode disappears.
+const patchText = fs.readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+if (patchText.includes('dsh-tool-office')) throw new Error('the preset still names the removed dsh-tool-office package')
+if (!patchText.includes("'@deepseek-ai/dsh-tool-document'")) throw new Error('the preset lost its document tools row')
 
 // The root-level client-discovery row must not register any Host behavior.
 apply(undefined, { clientOnly: true })

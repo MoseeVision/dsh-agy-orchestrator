@@ -452,7 +452,11 @@ export function apply(ctx, config) {
 
   const presetOf = (agent) => {
     try {
-      const snapshot = ctx.sessionProjections.snapshot(agent.session, ['agentPreset'])
+      // `snapshot()` became `getProjections()` in 0.2.3-alpha.4.
+      const read = typeof ctx.sessionProjections.getProjections === 'function'
+        ? () => ctx.sessionProjections.getProjections(agent.session, ['agentPreset'])
+        : () => ctx.sessionProjections.snapshot(agent.session, ['agentPreset'])
+      const snapshot = read()
       const preset = snapshot?.values?.agentPreset
       if (typeof preset === 'string') return preset
     } catch {
@@ -548,6 +552,26 @@ export function apply(ctx, config) {
     }
   }
 
+  /**
+   * The tools one Agent can call right now. DSH removed `tools.definitions()` in
+   * 0.2.3 (upgrade guide `tool-registry-roots`): the selected root registry
+   * answers `getAll()` instead, scoped when asked through the Agent's own
+   * context. Older releases keep working through the last branch.
+   */
+  const readToolNames = (agent) => {
+    const scoped = agent?.ctx?.tools
+    if (typeof scoped?.getAll === 'function') return scoped.getAll()
+    if (typeof ctx.tools?.getAll === 'function') {
+      try {
+        return ctx.tools.getAll(agent)
+      } catch {
+        return ctx.tools.getAll()
+      }
+    }
+    if (typeof ctx.tools?.definitions === 'function') return ctx.tools.definitions(agent)
+    return []
+  }
+
   /** Apply the planner allow-list to one agent, once. */
   const applyRestriction = (agent, force = false) => {
     if (!isOrchestrator(agent)) {
@@ -560,7 +584,7 @@ export function apply(ctx, config) {
     }
     let names
     try {
-      names = new Set(ctx.tools.definitions(agent).map(definition => definition.name))
+      names = new Set(readToolNames(agent).map(definition => definition.name))
     } catch (error) {
       ctx.logger?.warn?.('dsh-agy-orchestrator: cannot read the tool set for restriction: %o', error)
       return
@@ -592,8 +616,10 @@ export function apply(ctx, config) {
     const agent = execution.agent
     if (!isOrchestrator(agent)) return undefined
     if (phaseOf(agent.session).role === 'executor') return undefined
-    if (allowed.has(execution.name)) return undefined
-    return `The planning phase is read-only: "${execution.name}" is not available. Hand the work to the executor with ${EXIT_PLAN}; the executor has the full tool set.`
+    // 0.2.3 moved the callable name onto the execution's definition.
+    const name = execution.name ?? execution.definition?.name
+    if (allowed.has(name)) return undefined
+    return `The planning phase is read-only: "${name}" is not available. Hand the work to the executor with ${EXIT_PLAN}; the executor has the full tool set.`
   })
 
   // The executor model can be chosen per Session with /executor, or durably by
@@ -791,8 +817,6 @@ export function apply(ctx, config) {
       syncRestriction(agent, 'executor')
       return { phase: 'executor', model: `${selection.provider}/${selection.model}` }
     },
-  }, {
-    when: ({ agent }) => isOrchestrator(agent) && phaseOf(agent.session).role === 'orchestrator',
   })
 
   ctx.tools.register({
@@ -832,8 +856,6 @@ export function apply(ctx, config) {
         model: selection === null ? 'unchanged' : `${selection.provider}/${selection.model}`,
       }
     },
-  }, {
-    when: ({ agent }) => isOrchestrator(agent) && phaseOf(agent.session).role === 'executor',
   })
 
   ctx.tools.register({
@@ -870,8 +892,6 @@ export function apply(ctx, config) {
         ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }),
       }
     },
-  }, {
-    when: ({ agent }) => isOrchestrator(agent) && phaseOf(agent.session).role === 'orchestrator',
   })
 
   ctx.systemPrompt.section({
